@@ -80,6 +80,17 @@ if SERVER then
         return ask("TransferMoney", self.source, to, account, amount, reason)
     end
 
+    -- To the account of a job that has one, such as "police", from their cash or bank.
+    -- Gives what they have left there, and what the company has now.
+    function Player:PayCompany(company, account, amount, reason)
+        return ask("PayCompany", self.source, company, account, amount, reason)
+    end
+
+    -- From the company's account to this player. Gives what they have now, and the company.
+    function Player:PayFromCompany(company, account, amount, reason)
+        return ask("PayFromCompany", self.source, company, account, amount, reason)
+    end
+
     function Player:GetJob()
         return ask("GetJob", self.source)
     end
@@ -160,8 +171,41 @@ if SERVER then
         return Onyx.Log(category, text, self.source, data)
     end
 
-    function Player:Notify(text)
-        notice(self.source, text)
+    -- kind: "info", "success", "warning" or "error"; ms: how long it stays.
+    function Player:Notify(text, kind, ms)
+        if not call("onyx_ui", "Notify", self.source, text, kind, ms) then
+            notice(self.source, text)
+        end
+    end
+
+    -- The shared screens of onyx_ui. fn hears what the player chose, later, and may not
+    -- wait. Without onyx_ui: nil and the reason.
+    -- { title, subtitle, items = { { label, description, right, disabled, value } }, back,
+    --   near = { x, y, z }, reach }: fn(row, value), fn("back") or fn(nil).
+    function Player:Menu(def, fn)
+        return call("onyx_ui", "Menu", self.source, def, fn)
+    end
+
+    -- { title, text, fields = { { name, label, type, required, default, min, max, options } } }:
+    -- fn(values) or fn(nil).
+    function Player:Form(def, fn)
+        return call("onyx_ui", "Form", self.source, def, fn)
+    end
+
+    -- { title, text, yes, no }: fn(true) or fn(false).
+    function Player:Confirm(def, fn)
+        return call("onyx_ui", "Confirm", self.source, def, fn)
+    end
+
+    -- { label, ms, stop }: fn(true) when it is done, fn(false) when it was broken off.
+    function Player:Progress(def, fn)
+        return call("onyx_ui", "Progress", self.source, def, fn)
+    end
+
+    -- Closes what this script has open with them: all of it, or only the "question" or
+    -- the "progress".
+    function Player:Close(what)
+        return call("onyx_ui", "Close", self.source, what)
     end
 
     function Onyx.IsReady()
@@ -229,12 +273,35 @@ if SERVER then
         return ask("GetJobs") or {}
     end
 
+    function Onyx.GetCommands()
+        return ask("GetCommands") or {}
+    end
+
     function Onyx.GetPlayersByJob(name, onDuty)
         local list = ask("GetPlayersByJob", name, onDuty) or {}
         for _, snapshot in list do
             wrap(snapshot)
         end
         return list
+    end
+
+    -- Those who are away too. An id is the character's (`player.character.id`), or the
+    -- player's (`player.id`) on a server without characters. These give true when it is
+    -- under way, or nil and why. fn hears the end of it a moment later.
+    -- fn(list) or fn(nil, why): { { character, name, grade, gradeLabel, here }, ... },
+    -- the highest grades first, 500 at most.
+    function Onyx.GetJobMembers(name, fn)
+        return ask("GetJobMembers", name, fn)
+    end
+
+    -- fn({ character, name, here, source, job }) or fn(nil, why).
+    function Onyx.GetCharacter(id, fn)
+        return ask("GetCharacter", id, fn)
+    end
+
+    -- fn(true) or fn(nil, why). fn can be left out.
+    function Onyx.SetCharacterJob(id, job, grade, fn)
+        return ask("SetCharacterJob", id, job, grade, fn)
     end
 
     -- Every gang there is, from Onyx's gangs/ folder. The first is "none".
@@ -300,6 +367,12 @@ if SERVER then
         return ask("IsAllowed", right) == true
     end
 
+    -- Several items and money at once, all of it or nothing:
+    -- { take = { { name = "fish", count = 3 } }, give = {}, money = 60, account = "cash" }
+    function Onyx.Exchange(source, deal, reason)
+        return ask("Exchange", source, deal, reason)
+    end
+
     -- false when XEL is on the server and keeps it, and while Onyx isn't ready.
     function Onyx.KeepsMoney()
         return ask("KeepsMoney") == true
@@ -308,6 +381,27 @@ if SERVER then
     -- fn(source, account, now, change, reason)
     function Onyx.OnMoneyChanged(fn)
         on("onyx:moneyChanged", fn)
+    end
+
+    -- Company accounts: the shared money of a job whose file says account = true.
+    -- nil, "no_such_company" for any other name.
+    function Onyx.GetCompanyMoney(company)
+        return ask("GetCompanyMoney", company)
+    end
+
+    -- Both give what the company has now.
+    function Onyx.AddCompanyMoney(company, amount, reason)
+        return ask("AddCompanyMoney", company, amount, reason)
+    end
+
+    function Onyx.RemoveCompanyMoney(company, amount, reason)
+        return ask("RemoveCompanyMoney", company, amount, reason)
+    end
+
+    -- fn(company, now, change, reason, source): source is the player it came from or
+    -- went to, when there was one.
+    function Onyx.OnCompanyMoneyChanged(fn)
+        on("onyx:companyMoneyChanged", fn)
     end
 
     -- fn(source, job, before), also when they go on or off duty.
@@ -333,6 +427,85 @@ if SERVER then
     -- fn(lines) a moment later, the newest line first, or fn(nil, why).
     function Onyx.GetLogs(count, fn)
         return ask("GetLogs", count, fn)
+    end
+
+    -- Places on the map, such as a counter or a desk. Say what kind there is, and an admin
+    -- puts them down with /place:
+    -- { label, prompt, description, radius, ped, blip, quiet, hidden, jobs, aim, need, next, fields }
+    -- fn(source, place, how) when somebody uses one: how is "use", or "aim" for a gun
+    -- pointed at its person. nil and why: bad_value, taken.
+    local kinds, listening = {}, false
+    function Onyx.RegisterPlace(name, def, fn)
+        local ok, why = call("onyx_ui", "RegisterPlace", name, def, fn)
+        if why == "bad_value" or why == "taken" then
+            return nil, why
+        end
+        kinds[name] = { def, fn }
+        -- onyx_ui started later, or again: it has to hear it once more.
+        if not listening then
+            listening = true
+            on("onyx_ui:ready", function()
+                for kind, what in kinds do
+                    local again, wrong = call("onyx_ui", "RegisterPlace", kind, what[1], what[2])
+                    if not again then
+                        print(`The places called "{kind}" don't work: {wrong}`)
+                    end
+                end
+            end)
+        end
+        return ok, why
+    end
+
+    -- { type, name, x, y, z, heading, sign, data }. The place with its id, or nil and why:
+    -- bad_value, name_taken, loading. It is saved.
+    function Onyx.AddPlace(def)
+        return call("onyx_ui", "AddPlace", def)
+    end
+
+    -- Every place, or those of one kind, the oldest first.
+    function Onyx.GetPlaces(kind)
+        return call("onyx_ui", "GetPlaces", kind) or {}
+    end
+
+    function Onyx.RemovePlace(id)
+        return call("onyx_ui", "RemovePlace", id)
+    end
+
+    -- A line on the job menu, the one key that shows what a job can do:
+    -- { label, description, icon, jobs or sections or everyone = true, grade, target, reach, order }
+    -- target = "player": done to somebody within `reach` metres (3). fn(source, target, name)
+    -- when somebody picks it: Onyx looked at the job, the grade, the duty and the distance.
+    -- nil and why: bad_value, too_many.
+    local lines, hearing = {}, false
+    function Onyx.RegisterAction(name, def, fn)
+        local ok, why = call("onyx_ui", "RegisterAction", name, def, fn)
+        if why == "bad_value" or why == "too_many" then
+            return nil, why
+        end
+        lines[name] = { def, fn }
+        -- onyx_ui started later, or again: it has to hear it once more.
+        if not hearing then
+            hearing = true
+            on("onyx_ui:ready", function()
+                for line, what in lines do
+                    local again, wrong = call("onyx_ui", "RegisterAction", line, what[1], what[2])
+                    if not again then
+                        print(`The action called "{line}" doesn't work: {wrong}`)
+                    end
+                end
+            end)
+        end
+        return ok, why
+    end
+
+    function Onyx.RemoveAction(name)
+        lines[name] = nil
+        return call("onyx_ui", "RemoveAction", name)
+    end
+
+    -- How its person stands: "hands_up", "cower" or "stand".
+    function Onyx.PosePlace(id, pose)
+        return call("onyx_ui", "PosePlace", id, pose)
     end
 
     -- For a script that shows the choice of a character, such as onyx_characters.
