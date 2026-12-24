@@ -1,0 +1,58 @@
+/* Onyx HUD. Created by BlckPhantom
+ * The pieces are drawn in draw.js. Here: where they sit, and the editor. */
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 500; src: url("barlow-500.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 600; src: url("barlow-600.woff2") format("woff2"); }
+:root {
+  color-scheme: dark;
+  --teal: #2ee6c8; --ink: #eaf5f3; --soft: #9db3b0; --line: #1d3335;
+  --font: "Barlow Semi Condensed", "Bahnschrift", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
+html, body { background: transparent; overflow: hidden; width: 100%; height: 100%; user-select: none; -webkit-user-select: none; }
+[hidden] { display: none !important; }
+
+#stage { position: fixed; inset: 0; pointer-events: none; }
+.pc { position: absolute; transform: translate(-50%, -50%); outline: 0; }
+.pc svg { display: block; overflow: visible; }
+.pc.off { display: none; }
+svg text { font-family: var(--font); font-weight: 600; fill: #f3fbfa; }
+
+/* The editor: pieces can be picked up. */
+.edit #stage { pointer-events: auto; }
+.edit .pc { cursor: grab; touch-action: none; }
+.edit .pc::after { content: ""; position: absolute; inset: -4px; border: 1.5px dashed #ffffff45; pointer-events: none; }
+.edit .pc:hover::after { border-color: #ffffff90; }
+.edit .pc.sel::after { border-color: #fff; }
+.edit .pc:focus-visible::after { border: 2px solid #fff; }
+.edit .pc.drag { cursor: grabbing; }
+.guide { position: absolute; background: #fff8; display: none; pointer-events: none; }
+#gx { left: 50%; top: 0; bottom: 0; width: 1px; }
+#gy { top: 50%; left: 0; right: 0; height: 1px; }
+
+#panel { position: fixed; left: 3%; top: 5%; width: 420px; max-height: 690px; zoom: var(--fit, 1); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: #2a4a4b transparent;
+  background: #061012f2; color: var(--ink); font: 500 16px/1.35 var(--font); padding: 0 20px 20px; transition: opacity .15s;
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px)); }
+#panel.away { opacity: .12; pointer-events: none; }
+.top { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; margin: 0 -20px 12px; padding: 14px 20px 10px; background: #061012; cursor: move; touch-action: none; }
+.top h1 { flex: 1; font-size: 24px; font-weight: 600; line-height: 1.1; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; }
+.f { margin-top: 14px; }
+.f > span { display: block; margin-bottom: 6px; font-weight: 600; color: var(--soft); }
+button { font: 600 15px/1 var(--font); color: var(--ink); background: #12282a; border: 0; height: 36px; padding: 0 12px; cursor: pointer;
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px)); }
+button:hover { background: #1b3b3d; }
+button[aria-pressed=true], button.go { background: var(--teal); color: #04120f; }
+button:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+#modes button { flex: 1; padding: 0 6px; }
+#pick { margin-top: 12px; }
+#pick button { background: none; clip-path: none; border-bottom: 3px solid var(--line); padding: 0 8px; }
+#pick button[aria-pressed=true] { color: var(--ink); border-color: var(--teal); }
+#pick button.hid { color: #7f9693; text-decoration: line-through; }
+.shape { display: flex; align-items: center; gap: 7px; padding: 0 11px 0 7px; }
+.shape svg { width: 26px; height: 26px; }
+.sw { width: 34px; padding: 0; background: var(--k) !important; clip-path: polygon(50% 0, 96% 25%, 96% 75%, 50% 100%, 4% 75%, 4% 25%); }
+.sw[aria-pressed=true]::after { content: ""; display: block; width: 12px; height: 12px; margin: auto; background: #04120f; border-radius: 50%; }
+input[type=color] { width: 44px; height: 36px; border: 0; background: none; cursor: pointer; }
+input[type=range] { width: 100%; height: 30px; accent-color: var(--teal); }
+.three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 16px; }

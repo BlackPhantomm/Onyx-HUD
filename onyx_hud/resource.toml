@@ -1,0 +1,15 @@
+description = "Onyx HUD: gauges for every vehicle, health, money, compass and voice, moved and recolored by each player. Created by BlckPhantom"
+version = "0.1.0"
+dependencies = ["onyx"]
+server_scripts = ["onyx.luau", "config.luau", "value.luau", "server.luau"]
+client_scripts = ["onyx.luau", "config.luau", "value.luau", "client.luau"]
+ui_page = "ui/index.html"
+# Your own logo: put the picture in ui/, add it here, and name it in config.luau.
+files = [
+    "ui/index.html",
+    "ui/style.css",
+    "ui/draw.js",
+    "ui/app.js",
+    "ui/barlow-500.woff2",
+    "ui/barlow-600.woff2",
+]
